@@ -1,4 +1,32 @@
 (() => {
+  const loopback = ["localhost", "127.0.0.1"].includes(location.hostname);
+  window.razecorpDuelServer = document.currentScript?.dataset.duelServer ||
+    (loopback ? `ws://${location.hostname}:8787` : "");
+  const query = () => new URL(location.href);
+  window.razecorpDuelInvite = () => {
+    const url = query();
+    const hash = new URLSearchParams(url.hash.slice(1));
+    const invite = url.searchParams.get("duel") || url.searchParams.get("tgWebAppStartParam") ||
+      hash.get("tgWebAppStartParam") || window.Telegram?.WebApp?.initDataUnsafe?.start_param || "";
+    return window.razecorpDuelInviteConsumed ? "" : invite;
+  };
+  window.razecorpClearDuelInvite = () => {
+    window.razecorpDuelInviteConsumed = true;
+    const url = query();
+    url.searchParams.delete("duel");
+    history.replaceState(null, "", url);
+  };
+  window.razecorpShareDuel = code => {
+    if (!/^[A-F0-9]{16}$/.test(code)) return;
+    const app = window.Telegram?.WebApp;
+    const invite = `https://t.me/EFDD_Game_Bot?startapp=duel_${code}`;
+    if (app?.platform && app.platform !== "unknown") {
+      app.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(invite)}&text=${encodeURIComponent("Дуэль 1 на 1 в RAZECORP")}`);
+    } else {
+      navigator.clipboard?.writeText(invite).catch(() => {});
+    }
+  };
+
   function connectTelegram() {
     const app = window.Telegram?.WebApp;
     if (!app?.platform || app.platform === "unknown") return;
