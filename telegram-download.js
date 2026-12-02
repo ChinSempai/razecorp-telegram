@@ -1,8 +1,13 @@
 // GitHub Pages supports byte ranges. A slow or interrupted part can be retried
 // without starting the entire Godot download from the beginning.
 const razecorpBuild = document.currentScript?.dataset.build;
+const razecorpPackParts = document.currentScript?.dataset.packParts === "true";
 
 window.razecorpDownload = async function (file, size) {
+  const splitPack = razecorpPackParts && file.endsWith(".pck");
+  if (splitPack && (!size || !razecorpBuild || typeof ReadableStream === "undefined")) {
+    throw new Error("Не удалось запустить загрузку игры. Обновите Telegram или браузер.");
+  }
   if (!size || !/\.(pck|wasm)$/.test(file) || typeof ReadableStream === "undefined") {
     return fetch(file);
   }
@@ -13,18 +18,21 @@ window.razecorpDownload = async function (file, size) {
 
   async function part(start) {
     const end = Math.min(start + partSize, size) - 1;
+    const partUrl = splitPack ? new URL(`packs/${razecorpBuild}/${start / partSize}.bin`, url) : url;
     for (let attempt = 0; attempt < 3; attempt++) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 20000);
       try {
-        const response = await fetch(url, {
-          headers: { Range: `bytes=${start}-${end}` },
+        const response = await fetch(partUrl, {
+          headers: splitPack ? {} : { Range: `bytes=${start}-${end}` },
           signal: controller.signal,
           cache: attempt ? "reload" : "default",
         });
         // Local HTTP servers may ignore Range and serve the whole file.
-        if (start === 0 && response.status === 200) return response;
-        if (response.status !== 206 || response.headers.get("Content-Range") !== `bytes ${start}-${end}/${size}`) {
+        if (!splitPack && start === 0 && response.status === 200) return response;
+        const valid = splitPack ? response.status === 200
+          : response.status === 206 && response.headers.get("Content-Range") === `bytes ${start}-${end}/${size}`;
+        if (!valid) {
           throw new Error(`Unexpected response for ${file}`);
         }
         const bytes = await response.arrayBuffer();

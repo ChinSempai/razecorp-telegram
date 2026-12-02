@@ -3,6 +3,22 @@
   window.razecorpDuelServer = document.currentScript?.dataset.duelServer ||
     (loopback ? `ws://${location.hostname}:8787` : "");
   const query = () => new URL(location.href);
+  const lifecycleListeners = new Set();
+  let telegramApp;
+  const isActive = () => !document.hidden && telegramApp?.isActive !== false;
+  const updateActivity = () => {
+    for (const listener of lifecycleListeners) listener(isActive());
+  };
+  window.razecorpLifecycle = {
+    subscribe(listener) {
+      lifecycleListeners.add(listener);
+      listener(isActive());
+    },
+    unsubscribe(listener) {
+      lifecycleListeners.delete(listener);
+    },
+  };
+  document.addEventListener("visibilitychange", updateActivity);
   window.razecorpDuelInvite = () => {
     const url = query();
     const hash = new URLSearchParams(url.hash.slice(1));
@@ -29,9 +45,22 @@
 
   function connectTelegram() {
     const app = window.Telegram?.WebApp;
-    if (!app?.platform || app.platform === "unknown") return;
+    if (!app?.platform || app.platform === "unknown" || telegramApp === app) return;
+    telegramApp = app;
     app.ready();
     if (app.isVersionAtLeast("8.0") && typeof app.requestFullscreen === "function") {
+      const updateInsets = () => {
+        const viewport = document.documentElement;
+        for (const side of ["top", "right", "bottom", "left"]) {
+          const inset = Math.max(0, app.safeAreaInset?.[side] || 0, app.contentSafeAreaInset?.[side] || 0);
+          viewport.style.setProperty(`--efdd-safe-${side}`, `${inset}px`);
+        }
+      };
+      for (const name of ["safeAreaChanged", "contentSafeAreaChanged", "fullscreenChanged"]) {
+        app.onEvent(name, updateInsets);
+      }
+      for (const event of ["activated", "deactivated"]) app.onEvent(event, updateActivity);
+      updateInsets();
       app.setHeaderColor("#151b20");
       app.onEvent("fullscreenFailed", () => app.expand());
       if (!app.isFullscreen) app.requestFullscreen();
@@ -39,6 +68,7 @@
       app.expand();
     }
     if (app.isVersionAtLeast("7.7")) app.disableVerticalSwipes();
+    updateActivity();
   }
 
   if (window.Telegram?.WebApp) {

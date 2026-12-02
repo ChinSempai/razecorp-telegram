@@ -7,6 +7,15 @@ canvas {
   touch-action: none;
 }
 
+#canvas {
+  position: fixed !important;
+  inset: auto !important;
+  top: var(--efdd-safe-top, 0px) !important;
+  left: var(--efdd-safe-left, 0px) !important;
+  width: calc(100vw - var(--efdd-safe-left, 0px) - var(--efdd-safe-right, 0px)) !important;
+  height: calc(100dvh - var(--efdd-safe-top, 0px) - var(--efdd-safe-bottom, 0px)) !important;
+}
+
 #rotate-hint {
   display: none;
 }
