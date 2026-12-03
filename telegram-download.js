@@ -15,12 +15,16 @@ window.razecorpDownload = async function (file, size) {
   const partSize = 4 * 1024 * 1024;
   const url = new URL(file, location.href);
   if (razecorpBuild) url.searchParams.set("build", razecorpBuild);
+  const download = new AbortController();
 
   async function part(start) {
     const end = Math.min(start + partSize, size) - 1;
     const partUrl = splitPack ? new URL(`packs/${razecorpBuild}/${start / partSize}.bin`, url) : url;
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (download.signal.aborted) throw download.signal.reason;
       const controller = new AbortController();
+      const cancelPart = () => controller.abort(download.signal.reason);
+      download.signal.addEventListener("abort", cancelPart, { once: true });
       const timer = setTimeout(() => controller.abort(), 20000);
       try {
         const response = await fetch(partUrl, {
@@ -38,9 +42,11 @@ window.razecorpDownload = async function (file, size) {
         const bytes = await response.arrayBuffer();
         if (bytes.byteLength === end - start + 1) return new Uint8Array(bytes);
       } catch (error) {
+        if (download.signal.aborted) throw download.signal.reason;
         if (attempt === 2) throw new Error(`Не удалось загрузить ${file}. Обновите страницу и попробуйте снова.`, { cause: error });
       } finally {
         clearTimeout(timer);
+        download.signal.removeEventListener("abort", cancelPart);
       }
     }
     throw new Error(`Не удалось загрузить ${file}. Получена неполная часть файла.`);
@@ -49,11 +55,28 @@ window.razecorpDownload = async function (file, size) {
   const first = await part(0);
   if (first instanceof Response) return first;
 
+  // Keep the response ordered and bound the read-ahead memory on mobile.
+  // Leave the WASM/range path at a single queued request after its probe.
+  const windowSize = splitPack ? 2 : 1;
   let next = first.byteLength;
+  let nextRequest = next;
   let cancelled = false;
+  const pending = new Map();
+
+  function fillWindow() {
+    while (pending.size < windowSize && nextRequest < size) {
+      // Wrap errors now: a later part can fail before the reader reaches it.
+      pending.set(nextRequest, part(nextRequest).then(
+        bytes => ({ bytes }), error => ({ error }),
+      ));
+      nextRequest += partSize;
+    }
+  }
+
   const stream = new ReadableStream({
     start(controller) {
       controller.enqueue(first);
+      fillWindow();
     },
     async pull(controller) {
       if (next >= size) {
@@ -61,12 +84,17 @@ window.razecorpDownload = async function (file, size) {
         return;
       }
       try {
-        const bytes = await part(next);
+        const { bytes, error } = await pending.get(next);
         if (cancelled) return;
+        if (error) throw error;
+        pending.delete(next);
         next += bytes.byteLength;
         controller.enqueue(bytes);
+        fillWindow();
       } catch (error) {
         if (cancelled) return;
+        download.abort();
+        pending.clear();
         controller.error(error);
         // Godot's streaming WebAssembly path may not reject its startup promise.
         if (file.endsWith(".wasm")) {
@@ -83,6 +111,8 @@ window.razecorpDownload = async function (file, size) {
     },
     cancel() {
       cancelled = true;
+      download.abort();
+      pending.clear();
     }
   });
   return new Response(stream, {
