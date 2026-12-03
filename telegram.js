@@ -1,6 +1,6 @@
 (() => {
   const loopback = ["localhost", "127.0.0.1"].includes(location.hostname);
-  window.razecorpDuelServer = document.currentScript?.dataset.duelServer ||
+  const duelServer = document.currentScript?.dataset.duelServer ||
     (loopback ? `ws://${location.hostname}:8787` : "");
   const query = () => new URL(location.href);
   const lifecycleListeners = new Set();
@@ -19,12 +19,34 @@
     },
   };
   document.addEventListener("visibilitychange", updateActivity);
-  window.razecorpDuelInvite = () => {
+  function launchValue() {
     const url = query();
     const hash = new URLSearchParams(url.hash.slice(1));
-    const invite = url.searchParams.get("duel") || url.searchParams.get("tgWebAppStartParam") ||
+    return url.searchParams.get("duel") || url.searchParams.get("tgWebAppStartParam") ||
       hash.get("tgWebAppStartParam") || window.Telegram?.WebApp?.initDataUnsafe?.start_param || "";
-    return window.razecorpDuelInviteConsumed ? "" : invite;
+  }
+  // This public opt-in is a local QA mode, not proof of identity.
+  const soloLaunch = "efdd_solo_test";
+  let soloChoice = "pending";
+  Object.defineProperty(window, "razecorpDuelServer", {
+    get: () => soloChoice === "sandbox" ? "" : duelServer,
+  });
+  window.razecorpSoloTest = Object.freeze({
+    offered: () => soloChoice === "pending" && launchValue() === soloLaunch,
+    active: () => soloChoice === "sandbox",
+    choose: accepted => {
+      if (accepted === true && soloChoice === "pending" && launchValue() === soloLaunch) {
+        soloChoice = "sandbox";
+        return true;
+      }
+      if (accepted === false) soloChoice = "ordinary";
+      return false;
+    },
+  });
+  window.razecorpDuelInvite = () => {
+    if (soloChoice === "sandbox" || window.razecorpDuelInviteConsumed) return "";
+    const value = launchValue();
+    return value === soloLaunch ? "" : value;
   };
   window.razecorpClearDuelInvite = () => {
     window.razecorpDuelInviteConsumed = true;
