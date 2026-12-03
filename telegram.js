@@ -4,6 +4,25 @@
     (loopback ? `ws://${location.hostname}:8787` : "");
   const query = () => new URL(location.href);
   const lifecycleListeners = new Set();
+  const viewportListeners = new Set();
+  const insetSides = ["left", "top", "right", "bottom"];
+  const canvasInsets = () => insetSides.map((side, index) => {
+    const area = Math.max(0, telegramApp?.safeAreaInset?.[side] || 0,
+      telegramApp?.contentSafeAreaInset?.[side] || 0);
+    const length = index % 2 === 0 ? window.innerWidth : window.innerHeight;
+    return length > 0 ? Math.min(area / length, 0.25) : 0;
+  });
+  const updateInsets = () => {
+    for (const listener of viewportListeners) listener(...canvasInsets());
+  };
+  window.razecorpViewport = {
+    subscribe(listener) {
+      viewportListeners.add(listener);
+      listener(...canvasInsets());
+    },
+    unsubscribe(listener) { viewportListeners.delete(listener); },
+  };
+  window.addEventListener?.("resize", updateInsets);
   let telegramApp;
   const isActive = () => !document.hidden && telegramApp?.isActive !== false;
   const updateActivity = () => {
@@ -34,6 +53,11 @@
   window.razecorpSoloTest = Object.freeze({
     offered: () => soloChoice === "pending" && launchValue() === soloLaunch,
     active: () => soloChoice === "sandbox",
+    enter: () => {
+      soloChoice = "sandbox";
+      window.razecorpDuelInviteConsumed = true;
+      return true;
+    },
     choose: accepted => {
       if (accepted === true && soloChoice === "pending" && launchValue() === soloLaunch) {
         soloChoice = "sandbox";
@@ -71,14 +95,7 @@
     telegramApp = app;
     app.ready();
     if (app.isVersionAtLeast("8.0") && typeof app.requestFullscreen === "function") {
-      const updateInsets = () => {
-        const viewport = document.documentElement;
-        for (const side of ["top", "right", "bottom", "left"]) {
-          const inset = Math.max(0, app.safeAreaInset?.[side] || 0, app.contentSafeAreaInset?.[side] || 0);
-          viewport.style.setProperty(`--efdd-safe-${side}`, `${inset}px`);
-        }
-      };
-      for (const name of ["safeAreaChanged", "contentSafeAreaChanged", "fullscreenChanged"]) {
+      for (const name of ["safeAreaChanged", "contentSafeAreaChanged", "fullscreenChanged", "viewportChanged"]) {
         app.onEvent(name, updateInsets);
       }
       for (const event of ["activated", "deactivated"]) app.onEvent(event, updateActivity);
