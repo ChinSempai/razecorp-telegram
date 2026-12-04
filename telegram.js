@@ -108,13 +108,88 @@
     },
   };
   document.addEventListener("visibilitychange", updateActivity);
+
+  let cheatCodeDialog;
+  window.razecorpCheatCode = {
+    open(handle) {
+      if (cheatCodeDialog || !document.body || typeof handle !== "function") return false;
+      const dialog = document.createElement("dialog");
+      dialog.id = "cheat-code-dialog";
+      dialog.setAttribute("aria-labelledby", "cheat-code-title");
+      dialog.setAttribute("aria-modal", "true");
+      dialog.innerHTML = `
+        <form>
+          <h2 id="cheat-code-title">Чит-коды</h2>
+          <label for="cheat-code-input">Чит-код</label>
+          <input id="cheat-code-input" name="code" type="text" inputmode="text" maxlength="32"
+            autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go">
+          <p role="status" hidden></p>
+          <div class="cheat-code-actions">
+            <button type="button">Отмена</button>
+            <button type="submit">Открыть</button>
+          </div>
+        </form>`;
+      const input = dialog.querySelector("input");
+      const feedback = dialog.querySelector("p");
+      const viewport = window.visualViewport;
+      const align = () => {
+        if (!viewport) return;
+        dialog.style.setProperty("--cheat-visible-top", `${viewport.offsetTop}px`);
+        dialog.style.setProperty("--cheat-visible-height", `${viewport.height}px`);
+      };
+      const close = () => {
+        viewport?.removeEventListener("resize", align);
+        viewport?.removeEventListener("scroll", align);
+        dialog.remove();
+        cheatCodeDialog = undefined;
+        document.querySelector("#canvas")?.focus({ preventScroll: true });
+      };
+      const cancel = event => {
+        event.preventDefault();
+        close();
+        handle("cancel");
+      };
+      dialog.addEventListener("cancel", cancel);
+      dialog.querySelector('button[type="button"]').addEventListener("click", cancel);
+      dialog.querySelector("form").addEventListener("submit", event => {
+        event.preventDefault();
+        handle("submit", input.value);
+      });
+      dialog.addEventListener("keydown", event => event.stopPropagation());
+      input.addEventListener("input", () => { feedback.hidden = true; });
+      cheatCodeDialog = { input, feedback, close };
+      viewport?.addEventListener("resize", align);
+      viewport?.addEventListener("scroll", align);
+      align();
+      document.body.append(dialog);
+      try {
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+        input.focus({ preventScroll: true });
+      } catch {
+        close();
+        return false;
+      }
+      return true;
+    },
+    close() { cheatCodeDialog?.close(); },
+    showError() {
+      if (!cheatCodeDialog) return;
+      const { feedback, input } = cheatCodeDialog;
+      feedback.textContent = "Код не подошёл.";
+      feedback.hidden = false;
+      input.focus({ preventScroll: true });
+      input.select();
+    },
+  };
+
   function launchValue() {
     const url = query();
     const hash = new URLSearchParams(url.hash.slice(1));
     return url.searchParams.get("duel") || url.searchParams.get("tgWebAppStartParam") ||
       hash.get("tgWebAppStartParam") || window.Telegram?.WebApp?.initDataUnsafe?.start_param || "";
   }
-  const cheatLinks = new Set(["efdd_solo_test", "efdd_codes_r2", "efdd_codes_r3"]);
+  const cheatLinks = new Set(["efdd_solo_test", "efdd_codes_r2", "efdd_codes_r3", "efdd_codes_r4"]);
   let cheatLinkConsumed = false;
   window.razecorpDuelServer = duelServer;
   window.razecorpConsumeCheatLink = () => {
