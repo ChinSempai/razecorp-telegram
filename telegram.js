@@ -114,7 +114,7 @@
     return url.searchParams.get("duel") || url.searchParams.get("tgWebAppStartParam") ||
       hash.get("tgWebAppStartParam") || window.Telegram?.WebApp?.initDataUnsafe?.start_param || "";
   }
-  const cheatLinks = new Set(["efdd_solo_test", "efdd_codes_r2"]);
+  const cheatLinks = new Set(["efdd_solo_test", "efdd_codes_r2", "efdd_codes_r3"]);
   let cheatLinkConsumed = false;
   window.razecorpDuelServer = duelServer;
   window.razecorpConsumeCheatLink = () => {
