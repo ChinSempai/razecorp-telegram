@@ -2,6 +2,7 @@
   const loopback = ["localhost", "127.0.0.1"].includes(location.hostname);
   const duelServer = document.currentScript?.dataset.duelServer ||
     (loopback ? `ws://${location.hostname}:8787` : "");
+  const rewardBlock = document.currentScript?.dataset.adsgramReward || "";
   const query = () => new URL(location.href);
   const lifecycleListeners = new Set();
   const viewportListeners = new Set();
@@ -24,6 +25,75 @@
   };
   window.addEventListener?.("resize", updateInsets);
   let telegramApp;
+  let rewardShowing = false;
+  let adsGramLoad;
+  const canShowReward = () => /^\d{1,48}$/.test(rewardBlock) && Boolean(telegramApp?.initData);
+
+  function loadAdsGram() {
+    if (typeof window.Adsgram?.init === "function") return Promise.resolve(window.Adsgram);
+    adsGramLoad ??= new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://sad.adsgram.ai/js/sad.min.js";
+      const fail = () => {
+        clearTimeout(timeout);
+        script.remove();
+        reject(new Error("AdsGram SDK unavailable"));
+      };
+      const timeout = setTimeout(fail, 10000);
+      script.onload = () => {
+        clearTimeout(timeout);
+        if (typeof window.Adsgram?.init === "function") resolve(window.Adsgram);
+        else fail();
+      };
+      script.onerror = fail;
+      document.head.append(script);
+    }).catch(error => {
+      adsGramLoad = undefined;
+      throw error;
+    });
+    return adsGramLoad;
+  }
+
+  async function showReward() {
+    if (!canShowReward() || rewardShowing) return "unavailable";
+    rewardShowing = true;
+    let controller;
+    let timeout;
+    let noBanner = false;
+    let skipped = false;
+    const onNoBanner = () => { noBanner = true; };
+    const onSkip = () => { skipped = true; };
+    try {
+      const sdk = await loadAdsGram();
+      controller = sdk.init({ blockId: rewardBlock });
+      controller.addEventListener?.("onBannerNotFound", onNoBanner);
+      controller.addEventListener?.("onSkip", onSkip);
+      const deadline = new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error("AdsGram show timed out")), 120000);
+      });
+      const result = await Promise.race([controller.show(), deadline]);
+      if (noBanner) return "no-fill";
+      if (skipped || (result?.done === false && result.error === false)) return "cancelled";
+      return result?.done === true && result.error === false ? "completed" : "error";
+    } catch (error) {
+      return noBanner ? "no-fill" : skipped || error?.error === false ? "cancelled" : "error";
+    } finally {
+      clearTimeout(timeout);
+      try {
+        controller?.removeEventListener?.("onBannerNotFound", onNoBanner);
+        controller?.removeEventListener?.("onSkip", onSkip);
+        controller?.destroy?.();
+      } catch {
+        // Cleanup failures do not change the result of the view.
+      }
+      rewardShowing = false;
+    }
+  }
+
+  window.razecorpRewarded = Object.freeze({
+    available: canShowReward,
+    show(callback) { void showReward().then(callback); },
+  });
   const isActive = () => !document.hidden && telegramApp?.isActive !== false;
   const updateActivity = () => {
     for (const listener of lifecycleListeners) listener(isActive());
@@ -44,18 +114,18 @@
     return url.searchParams.get("duel") || url.searchParams.get("tgWebAppStartParam") ||
       hash.get("tgWebAppStartParam") || window.Telegram?.WebApp?.initDataUnsafe?.start_param || "";
   }
-  const legacyCheatLink = "efdd_solo_test";
+  const cheatLinks = new Set(["efdd_solo_test", "efdd_codes_r2"]);
   let cheatLinkConsumed = false;
   window.razecorpDuelServer = duelServer;
   window.razecorpConsumeCheatLink = () => {
-    if (cheatLinkConsumed || launchValue() !== legacyCheatLink) return false;
+    if (cheatLinkConsumed || !cheatLinks.has(launchValue())) return false;
     cheatLinkConsumed = true;
     return true;
   };
   window.razecorpDuelInvite = () => {
     if (window.razecorpDuelInviteConsumed) return "";
     const value = launchValue();
-    return value === legacyCheatLink ? "" : value;
+    return cheatLinks.has(value) ? "" : value;
   };
   window.razecorpClearDuelInvite = () => {
     window.razecorpDuelInviteConsumed = true;
