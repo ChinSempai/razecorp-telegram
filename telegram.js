@@ -2,7 +2,11 @@
   const loopback = ["localhost", "127.0.0.1"].includes(location.hostname);
   const duelServer = document.currentScript?.dataset.duelServer ||
     (loopback ? `ws://${location.hostname}:8787` : "");
-  const rewardBlock = document.currentScript?.dataset.adsgramReward || "";
+  const rewardBlocks = new Map([
+    ["revive", document.currentScript?.dataset.adsgramReward || ""],
+    ["weapon", document.currentScript?.dataset.adsgramWeapon || ""],
+    ["chest", document.currentScript?.dataset.adsgramChest || ""],
+  ]);
   const query = () => new URL(location.href);
   const lifecycleListeners = new Set();
   const viewportListeners = new Set();
@@ -27,7 +31,8 @@
   let telegramApp;
   let rewardShowing = false;
   let adsGramLoad;
-  const canShowReward = () => /^\d{1,48}$/.test(rewardBlock) && Boolean(telegramApp?.initData);
+  const canShowReward = (kind = "revive") =>
+    /^\d{1,48}$/.test(rewardBlocks.get(kind) || "") && Boolean(telegramApp?.initData);
 
   function loadAdsGram() {
     if (typeof window.Adsgram?.init === "function") return Promise.resolve(window.Adsgram);
@@ -54,8 +59,8 @@
     return adsGramLoad;
   }
 
-  async function showReward() {
-    if (!canShowReward() || rewardShowing) return "unavailable";
+  async function showReward(kind) {
+    if (!canShowReward(kind) || rewardShowing) return "unavailable";
     rewardShowing = true;
     let controller;
     let timeout;
@@ -65,7 +70,7 @@
     const onSkip = () => { skipped = true; };
     try {
       const sdk = await loadAdsGram();
-      controller = sdk.init({ blockId: rewardBlock });
+      controller = sdk.init({ blockId: rewardBlocks.get(kind) });
       controller.addEventListener?.("onBannerNotFound", onNoBanner);
       controller.addEventListener?.("onSkip", onSkip);
       const deadline = new Promise((_, reject) => {
@@ -92,7 +97,7 @@
 
   window.razecorpRewarded = Object.freeze({
     available: canShowReward,
-    show(callback) { void showReward().then(callback); },
+    show(callback, kind = "revive") { void showReward(kind).then(callback); },
   });
   const isActive = () => !document.hidden && telegramApp?.isActive !== false;
   const updateActivity = () => {
