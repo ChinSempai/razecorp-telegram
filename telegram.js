@@ -44,33 +44,18 @@
     return url.searchParams.get("duel") || url.searchParams.get("tgWebAppStartParam") ||
       hash.get("tgWebAppStartParam") || window.Telegram?.WebApp?.initDataUnsafe?.start_param || "";
   }
-  // This public opt-in is a local QA mode, not proof of identity.
-  const soloLaunch = "efdd_solo_test";
-  let soloChoice = "pending";
-  Object.defineProperty(window, "razecorpDuelServer", {
-    get: () => soloChoice === "sandbox" ? "" : duelServer,
-  });
-  window.razecorpSoloTest = Object.freeze({
-    offered: () => soloChoice === "pending" && launchValue() === soloLaunch,
-    active: () => soloChoice === "sandbox",
-    enter: () => {
-      soloChoice = "sandbox";
-      window.razecorpDuelInviteConsumed = true;
-      return true;
-    },
-    choose: accepted => {
-      if (accepted === true && soloChoice === "pending" && launchValue() === soloLaunch) {
-        soloChoice = "sandbox";
-        return true;
-      }
-      if (accepted === false) soloChoice = "ordinary";
-      return false;
-    },
-  });
+  const legacyCheatLink = "efdd_solo_test";
+  let cheatLinkConsumed = false;
+  window.razecorpDuelServer = duelServer;
+  window.razecorpConsumeCheatLink = () => {
+    if (cheatLinkConsumed || launchValue() !== legacyCheatLink) return false;
+    cheatLinkConsumed = true;
+    return true;
+  };
   window.razecorpDuelInvite = () => {
-    if (soloChoice === "sandbox" || window.razecorpDuelInviteConsumed) return "";
+    if (window.razecorpDuelInviteConsumed) return "";
     const value = launchValue();
-    return value === soloLaunch ? "" : value;
+    return value === legacyCheatLink ? "" : value;
   };
   window.razecorpClearDuelInvite = () => {
     window.razecorpDuelInviteConsumed = true;
