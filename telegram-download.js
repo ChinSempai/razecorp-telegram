@@ -1,5 +1,5 @@
-// GitHub Pages supports byte ranges. A slow or interrupted part can be retried
-// without starting the entire Godot download from the beginning.
+// Retry a stalled part without abandoning a slow transfer that is still progressing.
+const razecorpDownloadIdleMs = 20000;
 const razecorpBuild = document.currentScript?.dataset.build;
 const razecorpPackParts = document.currentScript?.dataset.packParts === "true";
 
@@ -25,7 +25,13 @@ window.razecorpDownload = async function (file, size) {
       const controller = new AbortController();
       const cancelPart = () => controller.abort(download.signal.reason);
       download.signal.addEventListener("abort", cancelPart, { once: true });
-      const timer = setTimeout(() => controller.abort(), 20000);
+      let timer;
+      function watchProgress() {
+        clearTimeout(timer);
+        timer = setTimeout(() => controller.abort(), razecorpDownloadIdleMs);
+      }
+      watchProgress();
+      let preserveResponse = false;
       try {
         const response = await fetch(partUrl, {
           headers: splitPack ? {} : { Range: `bytes=${start}-${end}` },
@@ -33,19 +39,43 @@ window.razecorpDownload = async function (file, size) {
           cache: attempt ? "reload" : "default",
         });
         // Local HTTP servers may ignore Range and serve the whole file.
-        if (!splitPack && start === 0 && response.status === 200) return response;
+        if (!splitPack && start === 0 && response.status === 200) {
+          preserveResponse = true;
+          return response;
+        }
         const valid = splitPack ? response.status === 200
           : response.status === 206 && response.headers.get("Content-Range") === `bytes ${start}-${end}/${size}`;
         if (!valid) {
           throw new Error(`Unexpected response for ${file}`);
         }
-        const bytes = await response.arrayBuffer();
-        if (bytes.byteLength === end - start + 1) return new Uint8Array(bytes);
+        if (!response.body) throw new Error(`Missing response body for ${file}`);
+        const bytes = new Uint8Array(end - start + 1);
+        const reader = response.body.getReader();
+        let received = 0;
+        watchProgress(); // Response headers arrived; now watch the body.
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value.byteLength) continue;
+            if (value.byteLength > bytes.byteLength - received) {
+              throw new Error(`Unexpected part length for ${file}`);
+            }
+            bytes.set(value, received);
+            received += value.byteLength;
+            watchProgress();
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        if (received === bytes.byteLength) return bytes;
       } catch (error) {
         if (download.signal.aborted) throw download.signal.reason;
         if (attempt === 2) throw new Error(`Не удалось загрузить ${file}. Обновите страницу и попробуйте снова.`, { cause: error });
       } finally {
         clearTimeout(timer);
+        // Fetch must stop any unread data on a failed or rejected part.
+        if (!preserveResponse) controller.abort();
         download.signal.removeEventListener("abort", cancelPart);
       }
     }
