@@ -108,3 +108,20 @@ canvas {
     font: inherit;
   }
 }
+
+/* Keep the boot title separate from the chapter intro. */
+#efdd-loading-title {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  bottom: calc(10% + 24px);
+  padding: 6px 13px;
+  border-radius: 6px;
+  background: #151b20ed;
+  color: #fff3d4;
+  font: 600 1rem system-ui, sans-serif;
+}
+
+#status-progress[style*="block"] + #efdd-loading-title {
+  display: block;
+}
