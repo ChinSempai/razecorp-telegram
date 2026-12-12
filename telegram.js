@@ -156,11 +156,17 @@
       };
       dialog.addEventListener("cancel", cancel);
       dialog.querySelector('button[type="button"]').addEventListener("click", cancel);
-      dialog.querySelector("form").addEventListener("submit", event => {
+      const submit = event => {
         event.preventDefault();
         handle("submit", input.value);
+      };
+      dialog.querySelector("form").addEventListener("submit", submit);
+      dialog.addEventListener("keydown", event => {
+        event.stopPropagation();
+        if (event.target === input && event.key === "Enter" && !event.isComposing && !event.repeat) {
+          submit(event);
+        }
       });
-      dialog.addEventListener("keydown", event => event.stopPropagation());
       input.addEventListener("input", () => { feedback.hidden = true; });
       cheatCodeDialog = { input, feedback, close };
       viewport?.addEventListener("resize", align);

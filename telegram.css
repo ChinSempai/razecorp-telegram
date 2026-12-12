@@ -49,12 +49,14 @@ canvas {
   width: min(420px, 100%);
   margin: auto;
   padding: 16px;
-  border: 1px solid #aa7554;
-  border-radius: 12px;
-  background: #201921;
+  border: 1px solid #b17c4d;
+  border-top: 3px solid #ffc46d;
+  border-radius: 12px 4px;
+  background: #17191d;
+  box-shadow: 0 8px 26px #09070699;
 }
 
-#cheat-code-dialog h2 { margin: 0 0 12px; font-size: 1.2rem; }
+#cheat-code-dialog h2 { margin: 0 0 12px; font-size: 1.2rem; color: #ffc46d; }
 #cheat-code-dialog label { display: block; margin-bottom: 5px; }
 #cheat-code-dialog p { margin: 8px 0 0; color: #ffb59a; }
 
@@ -83,7 +85,15 @@ canvas {
   font: inherit;
 }
 
-.cheat-code-actions button[type="submit"] { background: #f0bf67; color: #201921; }
+.cheat-code-actions button[type="submit"] { background: #f7b348; color: #281b14; font-weight: 700; }
+
+@media (max-height: 260px) {
+  #cheat-code-dialog { padding: 4px 12px; }
+  #cheat-code-dialog form { padding: 10px 14px; }
+  #cheat-code-dialog h2 { margin-bottom: 6px; font-size: 1rem; }
+  #cheat-code-dialog label { position: absolute; clip-path: inset(50%); }
+  .cheat-code-actions { margin-top: 6px; }
+}
 
 @media (pointer: coarse) and (orientation: portrait) {
   #rotate-hint {
